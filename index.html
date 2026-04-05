@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Checkers AI — Heuristic Search</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:        #0a0e1a;
+    --panel:     #111827;
+    --border:    #1e3a5f;
+    --accent:    #00d4ff;
+    --accent2:   #ff6b35;
+    --red:       #e74c3c;
+    --red-k:     #ff8a80;
+    --black-p:   #4fc3f7;
+    --black-k:   #b3e5fc;
+    --cell-dark: #1a3a2a;
+    --cell-light:#0d2018;
+    --select:    #00ff9540;
+    --hint:      #ff6b3540;
+    --move-dot:  #00ff95;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --green:     #00ff95;
+    --yellow:    #ffd700;
+    --glow:      0 0 20px #00d4ff40;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  /* Animated grid background */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none;
+  }
+
+  header {
+    text-align:center;
+    padding: 28px 20px 16px;
+    position:relative;
+  }
+  header h1 {
+    font-family:'Orbitron', sans-serif;
+    font-size: clamp(1.4rem, 4vw, 2.2rem);
+    font-weight:900;
+    letter-spacing:4px;
+    background: linear-gradient(135deg, var(--accent), var(--green));
+    -webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 12px #00d4ff80);
+  }
+  header p {
+    color: var(--muted);
+    font-size:0.78rem;
+    letter-spacing:2px;
+    margin-top:4px;
+  }
+
+  /* ── Main layout ── */
+  .main {
+    display: flex;
+    gap: 20px;
+    padding: 0 16px 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* ── Left Panel ── */
+  .left-panel {
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    width:200px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: var(--glow);
+  }
+  .card h3 {
+    font-family:'Orbitron',sans-serif;
+    font-size:0.65rem;
+    letter-spacing:3px;
+    color: var(--accent);
+    margin-bottom:10px;
+    text-transform:uppercase;
+  }
+
+  /* Difficulty buttons */
+  .diff-btns { display:flex; flex-direction:column; gap:6px; }
+  .diff-btn {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius:8px;
+    background:transparent;
+    color: var(--muted);
+    font-family:'Share Tech Mono',monospace;
+    font-size:0.82rem;
+    cursor:pointer;
+    transition: all 0.2s;
+    text-align:left;
+    letter-spacing:1px;
+  }
+  .diff-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .diff-btn.active {
+    background: linear-gradient(135deg,#00d4ff15,#00ff9515);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 12px #00d4ff30;
+  }
+  .diff-btn .depth { font-size:0.65rem; color:var(--muted); display:block; }
+  .diff-btn.active .depth { color:#00d4ff80; }
+
+  /* Piece counts */
+  .count-row {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:6px;
+  }
+  .count-label { font-size:0.72rem; }
+  .count-num {
+    font-family:'Orbitron',sans-serif;
+    font-size:1.1rem;
+    font-weight:700;
+  }
+  .red-label  { color:var(--red); }
+  .black-label{ color:var(--black-p); }
+
+  /* Score bar */
+  .score-bar-wrap { margin-top:8px; }
+  .score-bar-bg {
+    height:6px; border-radius:3px;
+    background:#1e3a5f;
+    overflow:hidden;
+  }
+  .score-bar-fill {
+    height:100%;
+    border-radius:3px;
+    background: linear-gradient(90deg, var(--red), var(--black-p));
+    transition: width 0.5s ease;
+    width:50%;
+  }
+
+  /* AI info */
+  .ai-stat { margin-bottom:6px; font-size:0.72rem; color:var(--muted); }
+  .ai-stat span { color:var(--green); float:right; }
+
+  /* Action buttons */
+  .action-btns { display:flex; flex-direction:column; gap:8px; }
+  .btn {
+    padding:10px;
+    border-radius:8px;
+    border:none;
+    font-family:'Orbitron',monospace;
+    font-size:0.7rem;
+    letter-spacing:2px;
+    cursor:pointer;
+    transition:all 0.2s;
+    text-transform:uppercase;
+  }
+  .btn-start {
+    background: linear-gradient(135deg,#00d4ff,#00ff95);
+    color:#0a0e1a;
+    font-weight:700;
+    box-shadow: 0 0 20px #00d4ff40;
+  }
+  .btn-start:hover { box-shadow: 0 0 30px #00d4ff80; transform:translateY(-1px); }
+  .btn-hint {
+    background:transparent;
+    border:1px solid var(--accent2);
+    color:var(--accent2);
+  }
+  .btn-hint:hover { background:#ff6b3515; }
+  .btn-end {
+    background:transparent;
+    border:1px solid #e74c3c60;
+    color:#e74c3c;
+  }
+  .btn-end:hover { background:#e74c3c15; }
+
+  /* ── Board area ── */
+  .board-wrap {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+  }
+
+  /* Status bar */
+  .status-bar {
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:10px 20px;
+    font-size:0.82rem;
+    letter-spacing:1px;
+    min-width:480px;
+    text-align:center;
+    transition: all 0.3s;
+  }
+  .status-bar.your-turn  { border-color:#e74c3c80; color:#ff8a80; }
+  .status-bar.ai-turn    { border-color:#4fc3f780; color:#4fc3f7; }
+  .status-bar.game-over  { border-color:#ffd70080; color:#ffd700; }
+
+  /* Column labels */
+  .col-labels {
+    display:grid;
+    grid-template-columns: 20px repeat(8,60px);
+    width:fit-content;
+    padding-left:0;
+  }
+  .col-label {
+    text-align:center;
+    font-size:0.65rem;
+    color:var(--muted);
+    letter-spacing:1px;
+  }
+
+  /* Board */
+  .board-outer {
+    display:flex;
+    align-items:flex-start;
+    gap:4px;
+  }
+  .row-labels {
+    display:flex;
+    flex-direction:column;
+  }
+  .row-label {
+    height:60px;
+    display:flex;
+    align-items:center;
+    font-size:0.65rem;
+    color:var(--muted);
+    width:20px;
+    justify-content:center;
+  }
+
+  #board {
+    display:grid;
+    grid-template-columns: repeat(8,60px);
+    grid-template-rows:    repeat(8,60px);
+    border:2px solid var(--border);
+    border-radius:8px;
+    overflow:hidden;
+    box-shadow: 0 0 40px #00d4ff20, 0 20px 60px #00000080;
+    cursor:pointer;
+  }
+
+  .cell {
+    width:60px; height:60px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:relative;
+    transition: background 0.15s;
+  }
+  .cell.light { background:#0f2318; }
+  .cell.dark  { background:#1a3a2a; }
+  .cell.selected { background:#00ff9525 !important; }
+  .cell.hint-from { background:#ffd70025 !important; outline:2px solid #ffd70060; }
+  .cell.hint-to   { background:#ffd70015 !important; }
+
+  /* Move dot */
+  .move-dot {
+    position:absolute;
+    width:18px; height:18px;
+    border-radius:50%;
+    background: var(--move-dot);
+    opacity:0.7;
+    box-shadow: 0 0 10px var(--move-dot);
+    pointer-events:none;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { transform:scale(1);   opacity:0.7; }
+    50%      { transform:scale(1.3); opacity:1;   }
+  }
+
+  /* Capture ring */
+  .cell.capture-target::after {
+    content:'';
+    position:absolute; inset:4px;
+    border-radius:50%;
+    border:2px dashed #ff6b35;
+    animation: spin 2s linear infinite;
+    pointer-events:none;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* Pieces */
+  .piece {
+    width:46px; height:46px;
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:1.3rem;
+    cursor:pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    position:relative;
+    z-index:2;
+    user-select:none;
+  }
+  .piece:hover { transform:scale(1.08); }
+  .piece.red {
+    background: radial-gradient(circle at 35% 35%, #ff6b6b, #c0392b);
+    box-shadow: 0 4px 12px #e74c3c60, inset 0 2px 4px #ff000030;
+    border:2px solid #922b21;
+  }
+  .piece.red-k {
+    background: radial-gradient(circle at 35% 35%, #ff8a80, #e74c3c);
+    box-shadow: 0 4px 16px #ff6b3580, inset 0 2px 4px #ff000030;
+    border:2px solid #ff6b35;
+  }
+  .piece.black-p {
+    background: radial-gradient(circle at 35% 35%, #81d4fa, #0288d1);
+    box-shadow: 0 4px 12px #4fc3f760, inset 0 2px 4px #00000030;
+    border:2px solid #01579b;
+  }
+  .piece.black-k {
+    background: radial-gradient(circle at 35% 35%, #b3e5fc, #4fc3f7);
+    box-shadow: 0 4px 16px #00d4ff80, inset 0 2px 4px #00000030;
+    border:2px solid #00d4ff;
+  }
+  .piece.selected-piece {
+    box-shadow: 0 0 0 3px var(--green), 0 0 20px var(--green);
+    transform:scale(1.1);
+  }
+  .piece.ai-last {
+    box-shadow: 0 0 0 3px var(--accent2), 0 0 20px var(--accent2);
+  }
+
+  /* ── Right Panel ── */
+  .right-panel {
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    width:200px;
+  }
+
+  /* Move log */
+  .move-log {
+    height:240px;
+    overflow-y:auto;
+    font-size:0.7rem;
+    line-height:1.8;
+  }
+  .move-log::-webkit-scrollbar { width:4px; }
+  .move-log::-webkit-scrollbar-track { background:#0a0e1a; }
+  .move-log::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+  .log-entry { color:var(--muted); }
+  .log-entry.red-move   { color:#ff8a80; }
+  .log-entry.black-move { color:#4fc3f7; }
+  .log-entry.capture    { color:var(--accent2); }
+
+  /* How it works */
+  .algo-info { font-size:0.68rem; line-height:1.8; color:var(--muted); }
+  .algo-info .highlight { color:var(--accent); }
+  .algo-info .highlight2{ color:var(--green); }
+
+  /* Legend */
+  .legend-row {
+    display:flex; align-items:center; gap:8px;
+    margin-bottom:6px; font-size:0.72rem;
+  }
+  .legend-dot {
+    width:14px; height:14px; border-radius:50%; flex-shrink:0;
+  }
+
+  /* Overlay */
+  #overlay {
+    display:none;
+    position:fixed; inset:0;
+    background:#0a0e1aee;
+    z-index:100;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:20px;
+  }
+  #overlay.show { display:flex; }
+  #overlay h2 {
+    font-family:'Orbitron',sans-serif;
+    font-size:2rem;
+    color:var(--yellow);
+    text-shadow: 0 0 30px #ffd70080;
+    animation: glow 1.5s infinite alternate;
+  }
+  @keyframes glow {
+    from { text-shadow: 0 0 20px #ffd70060; }
+    to   { text-shadow: 0 0 40px #ffd700, 0 0 60px #ffd70060; }
+  }
+  #overlay p { color:var(--muted); font-size:0.9rem; }
+
+  /* AI thinking spinner */
+  .thinking {
+    display:none;
+    align-items:center;
+    gap:8px;
+    font-size:0.75rem;
+    color:var(--accent);
+  }
+  .thinking.show { display:flex; }
+  .spinner {
+    width:14px; height:14px;
+    border:2px solid var(--border);
+    border-top-color:var(--accent);
+    border-radius:50%;
+    animation:spin 0.8s linear infinite;
+  }
+
+  @media(max-width:700px){
+    .left-panel,.right-panel{width:100%; flex-direction:row; flex-wrap:wrap;}
+    .card{flex:1; min-width:140px;}
+    .status-bar{min-width:300px;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ CHECKERS AI</h1>
+  <p>MINIMAX · ALPHA-BETA PRUNING · HEURISTIC SEARCH</p>
+</header>
+
+<div class="main">
+
+  <!-- ── LEFT PANEL ── -->
+  <div class="left-panel">
+
+    <div class="card">
+      <h3>Difficulty</h3>
+      <div class="diff-btns">
+        <button class="diff-btn" data-diff="easy"   onclick="setDiff('easy')">
+          🟢 Easy <span class="depth">depth = 2</span>
+        </button>
+        <button class="diff-btn active" data-diff="medium" onclick="setDiff('medium')">
+          🟡 Medium <span class="depth">depth = 4</span>
+        </button>
+        <button class="diff-btn" data-diff="hard"   onclick="setDiff('hard')">
+          🔴 Hard <span class="depth">depth = 6</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Pieces</h3>
+      <div class="count-row">
+        <span class="count-label red-label">🔴 You</span>
+        <span class="count-num red-label" id="red-count">12</span>
+      </div>
+      <div class="count-row">
+        <span class="count-label black-label">🔵 AI</span>
+        <span class="count-num black-label" id="blk-count">12</span>
+      </div>
+      <div class="score-bar-wrap">
+        <div class="score-bar-bg">
+          <div class="score-bar-fill" id="score-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>AI Stats</h3>
+      <div class="ai-stat">Nodes evaluated <span id="nodes">—</span></div>
+      <div class="ai-stat">Board score <span id="ai-score">—</span></div>
+      <div class="ai-stat">Algorithm <span style="color:var(--accent)">α-β</span></div>
+      <div class="thinking" id="thinking">
+        <div class="spinner"></div> AI thinking...
+      </div>
+    </div>
+
+    <div class="card action-btns">
+      <h3>Controls</h3>
+      <button class="btn btn-start" onclick="startGame()">▶ START GAME</button>
+      <button class="btn btn-hint"  onclick="getHint()">💡 AI HINT</button>
+      <button class="btn btn-end"   onclick="endGame()">■ END GAME</button>
+    </div>
+
+  </div>
+
+  <!-- ── BOARD ── -->
+  <div class="board-wrap">
+    <div class="status-bar your-turn" id="status">
+      Press START GAME to begin!
+    </div>
+
+    <div class="col-labels">
+      <div></div>
+      <div class="col-label">A</div><div class="col-label">B</div>
+      <div class="col-label">C</div><div class="col-label">D</div>
+      <div class="col-label">E</div><div class="col-label">F</div>
+      <div class="col-label">G</div><div class="col-label">H</div>
+    </div>
+
+    <div class="board-outer">
+      <div class="row-labels" id="row-labels"></div>
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT PANEL ── -->
+  <div class="right-panel">
+
+    <div class="card">
+      <h3>Legend</h3>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:radial-gradient(#ff6b6b,#c0392b)"></div>
+        <span>Your piece (Red)</span>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:radial-gradient(#81d4fa,#0288d1)"></div>
+        <span>AI piece (Blue)</span>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#00ff95; box-shadow:0 0 8px #00ff95"></div>
+        <span>Possible move</span>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#ffd700; box-shadow:0 0 8px #ffd700"></div>
+        <span>AI hint</span>
+      </div>
+      <div class="legend-row">
+        <div style="font-size:1rem">♛</div>
+        <span>King piece</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Move Log</h3>
+      <div class="move-log" id="move-log">
+        <div class="log-entry">— waiting for game —</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>How AI Works</h3>
+      <div class="algo-info">
+        <span class="highlight">Minimax</span> explores all future game states as a tree.<br><br>
+        <span class="highlight2">Alpha-Beta</span> prunes branches that cannot change the result — making it ~10× faster.<br><br>
+        <span class="highlight">Heuristic</span> scores each board: piece count, king value (×1.5), center control, advancement.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Game Over Overlay -->
+<div id="overlay">
+  <h2 id="overlay-title">YOU WIN!</h2>
+  <p id="overlay-msg">Congratulations!</p>
+  <button class="btn btn-start" onclick="startGame()" style="margin-top:10px;">▶ PLAY AGAIN</button>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────
+const API = "http://127.0.0.1:5000";
+let board       = null;
+let turn        = "red";    // "red" = human, "black" = AI
+let selected    = null;     // {r,c}
+let legalMoves  = [];       // [{to:[r,c], board, captures}]
+let gameActive  = false;
+let difficulty  = "medium";
+let moveCount   = 0;
+let hintFrom    = null;
+let hintTo      = null;
+let aiLastFrom  = null;
+let aiLastTo    = null;
+
+// ─────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────
+window.onload = () => {
+  buildRowLabels();
+  buildEmptyBoard();
+};
+
+function buildRowLabels(){
+  const el = document.getElementById("row-labels");
+  el.innerHTML = "";
+  for(let r=8;r>=1;r--){
+    el.innerHTML += `<div class="row-label">${r}</div>`;
+  }
+}
+
+function buildEmptyBoard(){
+  const el = document.getElementById("board");
+  el.innerHTML = "";
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const cell = document.createElement("div");
+      cell.className = `cell ${(r+c)%2===0?"light":"dark"}`;
+      cell.id = `cell-${r}-${c}`;
+      cell.onclick = ()=>onCellClick(r,c);
+      el.appendChild(cell);
+    }
+  }
+}
+
+// ─────────────────────────────────────────
+//  DIFFICULTY
+// ─────────────────────────────────────────
+function setDiff(d){
+  difficulty = d;
+  document.querySelectorAll(".diff-btn").forEach(b=>{
+    b.classList.toggle("active", b.dataset.diff===d);
+  });
+}
+
+// ─────────────────────────────────────────
+//  GAME CONTROL
+// ─────────────────────────────────────────
+async function startGame(){
+  document.getElementById("overlay").classList.remove("show");
+  document.getElementById("move-log").innerHTML = "";
+  moveCount  = 0;
+  selected   = null;
+  legalMoves = [];
+  hintFrom   = hintTo = null;
+  aiLastFrom = aiLastTo = null;
+
+  const res  = await fetch(`${API}/new_game`,{method:"POST"});
+  const data = await res.json();
+  board      = data.board;
+  turn       = "red";
+  gameActive = true;
+
+  setStatus("Your turn — click a 🔴 piece to see moves", "your-turn");
+  renderBoard();
+  logEntry("=== NEW GAME STARTED ===", "");
+}
+
+function endGame(){
+  gameActive = false;
+  setStatus("Game ended. Press START to play again.", "game-over");
+  selected   = null;
+  legalMoves = [];
+  renderBoard();
+  logEntry("=== GAME ENDED ===", "");
+}
+
+// ─────────────────────────────────────────
+//  CLICK HANDLER
+// ─────────────────────────────────────────
+async function onCellClick(r,c){
+  if(!gameActive || turn !== "red") return;
+  hintFrom = hintTo = null;
+
+  // If clicking a legal destination
+  if(selected){
+    const mv = legalMoves.find(m=>m.to[0]===r&&m.to[1]===c);
+    if(mv){
+      await applyPlayerMove(mv);
+      return;
+    }
+  }
+
+  // Try selecting a piece
+  if(!board) return;
+  const piece = board[r][c];
+  if(![1,3].includes(piece)){ // not a red piece
+    selected   = null;
+    legalMoves = [];
+    renderBoard();
+    return;
+  }
+
+  // Fetch legal moves for this piece
+  const res  = await fetch(`${API}/get_moves`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({board, row:r, col:c})
+  });
+  const data = await res.json();
+  legalMoves = data.moves;
+  selected   = legalMoves.length > 0 ? {r,c} : null;
+  renderBoard();
+
+  if(legalMoves.length===0){
+    setStatus("No legal moves for that piece — try another!", "your-turn");
+  }
+}
+
+async function applyPlayerMove(mv){
+  const fromLabel = cellLabel(selected.r, selected.c);
+  const toLabel   = cellLabel(mv.to[0],  mv.to[1]);
+  const caps      = mv.captures.length > 0 ? ` (captured ${mv.captures.length})` : "";
+
+  board      = mv.board;
+  selected   = null;
+  legalMoves = [];
+  moveCount++;
+  logEntry(`${moveCount}. You: ${fromLabel}→${toLabel}${caps}`, mv.captures.length?"capture":"red-move");
+
+  // Check status
+  const st = await checkStatus();
+  renderBoard();
+  if(st !== "playing") return;
+
+  // AI turn
+  turn = "black";
+  setStatus("AI is thinking...", "ai-turn");
+  document.getElementById("thinking").classList.add("show");
+  renderBoard();
+
+  await new Promise(r=>setTimeout(r,300));
+  await doAiMove();
+}
+
+async function doAiMove(){
+  const res  = await fetch(`${API}/ai_move`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({board, difficulty})
+  });
+  const data = await res.json();
+  document.getElementById("thinking").classList.remove("show");
+
+  document.getElementById("nodes").textContent    = data.nodes.toLocaleString();
+  document.getElementById("ai-score").textContent = data.score;
+
+  if(data.move){
+    aiLastFrom = data.move.from;
+    aiLastTo   = data.move.to;
+    const fromLabel = cellLabel(data.move.from[0],data.move.from[1]);
+    const toLabel   = cellLabel(data.move.to[0],  data.move.to[1]);
+    const caps      = data.move.captures.length>0?` (captured ${data.move.captures.length})`:"";
+    moveCount++;
+    logEntry(`${moveCount}. AI:  ${fromLabel}→${toLabel}${caps}`, data.move.captures.length?"capture":"black-move");
+  }
+
+  board = data.board;
+  updateCounts();
+  renderBoard();
+
+  if(data.status==="black_wins"){
+    endWithResult("AI Wins!", "Better luck next time 🤖");
+    return;
+  }
+  if(data.status==="red_wins"){
+    endWithResult("You Win! 🎉","Amazing — you beat the AI!");
+    return;
+  }
+
+  turn = "red";
+  setStatus("Your turn — click a 🔴 piece!", "your-turn");
+}
+
+// ─────────────────────────────────────────
+//  HINT
+// ─────────────────────────────────────────
+async function getHint(){
+  if(!gameActive||turn!=="red") return;
+  const res  = await fetch(`${API}/ai_suggest`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({board,difficulty})
+  });
+  const data = await res.json();
+  if(data.suggestion){
+    hintFrom = data.suggestion.from;
+    hintTo   = data.suggestion.to;
+    const fl = cellLabel(hintFrom[0],hintFrom[1]);
+    const tl = cellLabel(hintTo[0],  hintTo[1]);
+    setStatus(`💡 AI suggests: ${fl} → ${tl}`, "your-turn");
+    renderBoard();
+  }
+}
+
+// ─────────────────────────────────────────
+//  CHECK STATUS
+// ─────────────────────────────────────────
+async function checkStatus(){
+  const res  = await fetch(`${API}/check_status`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({board})
+  });
+  const data = await res.json();
+  updateCountsFromData(data.red_count, data.blk_count);
+
+  if(data.status==="black_wins"){ endWithResult("AI Wins!","Better luck next time 🤖"); return "over"; }
+  if(data.status==="red_wins") { endWithResult("You Win! 🎉","You beat the AI!"); return "over"; }
+  return "playing";
+}
+
+function updateCounts(){
+  let red=0,blk=0;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p=board[r][c];
+    if([1,3].includes(p)) red++;
+    if([2,4].includes(p)) blk++;
+  }
+  updateCountsFromData(red,blk);
+}
+
+function updateCountsFromData(red,blk){
+  document.getElementById("red-count").textContent = red;
+  document.getElementById("blk-count").textContent = blk;
+  const pct = (red/(red+blk||1))*100;
+  document.getElementById("score-bar").style.width = pct+"%";
+}
+
+// ─────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────
+function renderBoard(){
+  if(!board) return;
+  const moveDests = new Set(legalMoves.map(m=>`${m.to[0]}-${m.to[1]}`));
+  const capDests  = new Set(
+    legalMoves.filter(m=>m.captures.length>0).map(m=>`${m.to[0]}-${m.to[1]}`)
+  );
+
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const cell  = document.getElementById(`cell-${r}-${c}`);
+      const piece = board[r][c];
+      const key   = `${r}-${c}`;
+
+      // Cell class
+      let cls = `cell ${(r+c)%2===0?"light":"dark"}`;
+      if(selected && selected.r===r && selected.c===c) cls+=" selected";
+      if(hintFrom && hintFrom[0]===r && hintFrom[1]===c) cls+=" hint-from";
+      if(hintTo   && hintTo[0]===r   && hintTo[1]===c)   cls+=" hint-to";
+      if(capDests.has(key)) cls+=" capture-target";
+      cell.className = cls;
+      cell.innerHTML = "";
+
+      // Move dot
+      if(moveDests.has(key)){
+        const dot = document.createElement("div");
+        dot.className = "move-dot";
+        cell.appendChild(dot);
+      }
+
+      // Piece
+      if(piece!==0){
+        const el = document.createElement("div");
+        let pcls = "piece ";
+        if(piece===1) pcls+="red";
+        else if(piece===3) pcls+="red-k";
+        else if(piece===2) pcls+="black-p";
+        else if(piece===4) pcls+="black-k";
+
+        if(selected&&selected.r===r&&selected.c===c) pcls+=" selected-piece";
+        if(aiLastTo&&aiLastTo[0]===r&&aiLastTo[1]===c) pcls+=" ai-last";
+
+        el.className = pcls;
+        el.textContent = (piece===3||piece===4)?"♛":"";
+        cell.appendChild(el);
+      }
+    }
+  }
+  updateCounts();
+}
+
+// ─────────────────────────────────────────
+//  HELPERS
+// ─────────────────────────────────────────
+function setStatus(msg, cls){
+  const el = document.getElementById("status");
+  el.textContent = msg;
+  el.className   = `status-bar ${cls}`;
+}
+
+function cellLabel(r,c){
+  return String.fromCharCode(65+c)+(8-r);
+}
+
+function logEntry(txt, cls){
+  const log = document.getElementById("move-log");
+  const div = document.createElement("div");
+  div.className = `log-entry ${cls}`;
+  div.textContent = txt;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function endWithResult(title, msg){
+  gameActive = false;
+  document.getElementById("overlay-title").textContent = title;
+  document.getElementById("overlay-msg").textContent   = msg;
+  document.getElementById("overlay").classList.add("show");
+  setStatus(title+" "+msg, "game-over");
+}
+</script>
+</body>
+</html>
